@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auditoria de Processo</title>
+
+<style>
+body { font-family: Arial, sans-serif; background:#f4f6fa; margin:0; }
+.container { width:90%; max-width:900px; margin:30px auto; background:#fff; padding:25px; border-radius:12px; box-shadow:0 4px 15px rgba(0,0,0,0.1);}
+h2 { margin-top:0; }
+label { font-weight:bold; }
+input, select, textarea { width:100%; padding:10px; margin:6px 0 15px; border:1px solid #ccc; border-radius:6px; }
+.btn { background:#0b66ff; border:none; color:#fff; padding:10px 20px; border-radius:6px; cursor:pointer; }
+.btn:hover { background:#004bd1; }
+.question { margin-bottom:25px; padding:15px; border:1px solid #ddd; border-radius:8px; }
+.hidden { display:none; }
+.view-block { background:#f9f9f9; padding:12px; border-radius:8px; margin-bottom:10px; border:1px solid #ddd; }
+</style>
+</head>
+
+<body>
+
+<!-- CAPA -->
+<div id="capa" class="container">
+    <h2>Auditoria de Processo</h2>
+    <button class="btn" onclick="mostrarCriar()">Fazer Auditoria</button>
+    <button class="btn" onclick="mostrarLoginChefe()">Login Chefe</button>
+</div>
+
+<!-- CRIAR AUDITORIA -->
+<div id="criar" class="container hidden">
+    <h2>Criar Nova Auditoria</h2>
+
+    <label>Nome do Auditor</label>
+    <input id="auditor">
+
+    <label>Turno</label>
+    <input id="turno">
+
+    <label>Data</label>
+    <input id="data" type="date">
+
+    <label>Semana</label>
+    <input id="semana">
+
+    <label>Modelo</label>
+    <input id="modelo">
+
+    <label>Linha</label>
+    <input id="linha">
+
+    <label>Cliente</label>
+    <input id="cliente">
+
+    <button class="btn" onclick="iniciarAuditoria()">Iniciar Auditoria</button>
+</div>
+
+<!-- CHECKLIST -->
+<div id="checklist" class="container hidden">
+    <h2>Checklist da Auditoria</h2>
+    <div id="perguntas"></div>
+    <button class="btn" onclick="salvarAuditoria()">Salvar Auditoria</button>
+</div>
+
+<!-- LOGIN CHEFE -->
+<div id="loginChefe" class="container hidden">
+    <h2>Login Chefe</h2>
+    <label>Senha</label>
+    <input id="senhaChefe" type="password">
+    <button class="btn" onclick="validarChefe()">Entrar</button>
+</div>
+
+<!-- AUDITORIAS ABERTAS -->
+<div id="abertas" class="container hidden">
+    <h2>Auditorias Abertas</h2>
+    <div id="listaAbertas"></div>
+</div>
+
+<!-- VISUALIZAÇÃO COMPLETA -->
+<div id="verAuditoria" class="container hidden">
+    <h2>Auditoria Completa</h2>
+    <div id="dadosAuditoria"></div>
+
+    <h3>Checklist</h3>
+    <div id="dadosPerguntas"></div>
+
+    <button id="btnLiberar" class="btn" onclick="liberarAtual()">Liberar Auditoria</button>
+    <button class="btn" style="background:#666;margin-left:10px" onclick="mostrarAbertas()">Voltar</button>
+</div>
+
+<!-- LIBERADAS (QUALQUER UM PODE VER) -->
+<div id="liberadas" class="container hidden">
+    <h2>Auditorias Liberadas</h2>
+    <div id="listaLiberadas"></div>
+    <button class="btn" style="background:#666" onclick="voltarCapa()">Voltar</button>
+</div>
+
+<!-- MENU FIXO -->
+<div id="topMenu" style="position:fixed; top:10px; right:15px; z-index:999;">
+    <button class="btn" onclick="mostrarLiberadas()">Liberadas</button>
+</div>
+
+<script>
+
+let perguntasPadrao = [
+"Validação 100% da primeira placa: Foi verificada a primeira placa?",
+"Colaboradores cumprem normas ESD?",
+"Dispositivos estão corretos e identificados?",
+"Jigs, bancadas e manta aterrados?",
+"5S organizado no setor?",
+"Há acúmulo de placas no processo?",
+"Existe área específica e identificada para materiais?",
+"Materiais consertados seguem fluxo correto?",
+"Instruções de trabalho conforme modelo?",
+"IT descreve claramente a sequência?",
+"Operadores seguem a IT?",
+"Instrumentos auxiliares conforme IT?",
+"Folha de setup atualizada?",
+"Perfil do forno realizado e impresso?",
+"Perfil do forno conforme setup?",
+"Pressão do fluxador conforme setup?",
+"Colaboradores compreendem a Política de Qualidade?",
+"Equipamentos com manutenção atualizada?",
+"Equipamentos calibrados e identificados?",
+"Layout disponível e atualizado?"
+];
+
+let auditoriaAtual = {};
+let indexVisualizacao = -1;
+let modoLiberada = false; // saber de onde está vindo
+
+function ocultar(){
+    document.querySelectorAll('.container').forEach(c => c.classList.add('hidden'));
+}
+
+function mostrarCriar(){ ocultar(); criar.classList.remove('hidden'); }
+function mostrarLoginChefe(){ ocultar(); loginChefe.classList.remove('hidden'); }
+
+function iniciarAuditoria(){
+    auditoriaAtual = {
+        auditor: auditor.value,
+        turno: turno.value,
+        data: data.value,
+        semana: semana.value,
+        modelo: modelo.value,
+        linha: linha.value,
+        cliente: cliente.value,
+        perguntas: []
+    };
+
+    gerarChecklist();
+    ocultar();
+    checklist.classList.remove('hidden');
+}
+
+function gerarChecklist(){
+    let div = perguntas;
+    div.innerHTML = "";
+
+    perguntasPadrao.forEach((p,i)=>{
+        div.innerHTML += `
+        <div class="question">
+            <label>${i+1}. ${p}</label><br>
+
+            <select id="resp${i}">
+                <option>OK</option>
+                <option>NG</option>
+                <option>NA</option>
+            </select>
+
+            <label>Descrição da NC</label>
+            <textarea id="desc${i}"></textarea>
+
+            <label>Foto da NC</label>
+            <input type="file" id="file${i}" accept="image/*">
+        </div>`;
+    });
+}
+
+async function salvarAuditoria(){
+
+    for(let i=0;i<perguntasPadrao.length;i++){
+
+        let fileInput = document.getElementById("file"+i);
+        let base64 = "";
+
+        if(fileInput.files.length > 0){
+            base64 = await toBase64(fileInput.files[0]);
+        }
+
+        auditoriaAtual.perguntas.push({
+            pergunta: perguntasPadrao[i],
+            resposta: document.getElementById("resp"+i).value,
+            descricao: document.getElementById("desc"+i).value,
+            foto: base64
+        });
+    }
+
+    let lista = JSON.parse(localStorage.getItem('abertas') || '[]');
+    lista.push(auditoriaAtual);
+    localStorage.setItem('abertas', JSON.stringify(lista));
+
+    ocultar();
+    alert("Auditoria salva!");
+    capa.classList.remove('hidden');
+}
+
+function toBase64(file){
+    return new Promise((resolve, reject)=>{
+        let reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = ()=> resolve(reader.result);
+        reader.onerror = error => reject(error);
+    });
+}
+
+function validarChefe(){
+    if(senhaChefe.value === "1234"){
+        mostrarAbertas();
+    } else {
+        alert("Senha incorreta!");
+    }
+}
+
+function mostrarAbertas(){
+    ocultar();
+    abertas.classList.remove('hidden');
+
+    let lista = JSON.parse(localStorage.getItem('abertas') || '[]');
+    listaAbertas.innerHTML = "";
+
+    lista.forEach((a,i)=>{
+        listaAbertas.innerHTML += `
+            <div class="question">
+                <b>${a.modelo} - ${a.data}</b><br>
+                Auditor: ${a.auditor}<br>
+                <button class="btn" onclick="ver(${i}, false)">Ver Auditoria</button>
+            </div>`;
+    });
+}
+
+function ver(i, liberada){
+    ocultar();
+    verAuditoria.classList.remove('hidden');
+
+    modoLiberada = liberada;
+    indexVisualizacao = i;
+
+    let lista = JSON.parse(localStorage.getItem(liberada ? 'liberadas' : 'abertas') || '[]');
+    let a = lista[i];
+
+    dadosAuditoria.innerHTML = `
+        <div class="view-block">
+            <b>Auditor:</b> ${a.auditor}<br>
+            <b>Turno:</b> ${a.turno}<br>
+            <b>Data:</b> ${a.data}<br>
+            <b>Semana:</b> ${a.semana}<br>
+            <b>Modelo:</b> ${a.modelo}<br>
+            <b>Linha:</b> ${a.linha}<br>
+            <b>Cliente:</b> ${a.cliente}<br>
+        </div>`;
+
+    dadosPerguntas.innerHTML = "";
+
+    a.perguntas.forEach((p,i)=>{
+        dadosPerguntas.innerHTML += `
+            <div class="question">
+                <b>${i+1}. ${p.pergunta}</b><br>
+                <b>Resposta:</b> ${p.resposta}<br>
+                <b>Descrição NC:</b> ${p.descricao || "—"}<br><br>
+                ${p.foto ? `<img src="${p.foto}" style="max-width:250px;border:1px solid #ccc;border-radius:8px;">` : ""}
+            </div>`;
+    });
+
+    // Se for liberada → esconder botão liberar
+    if(liberada){
+        btnLiberar.style.display = "none";
+    } else {
+        btnLiberar.style.display = "inline-block";
+    }
+}
+
+function liberarAtual(){ liberar(indexVisualizacao); }
+
+function liberar(i){
+    let abertas = JSON.parse(localStorage.getItem('abertas') || '[]');
+    let liberadas = JSON.parse(localStorage.getItem('liberadas') || '[]');
+
+    liberadas.push(abertas[i]);
+    abertas.splice(i,1);
+
+    localStorage.setItem('abertas', JSON.stringify(abertas));
+    localStorage.setItem('liberadas', JSON.stringify(liberadas));
+
+    mostrarAbertas();
+    alert("Auditoria Liberada!");
+}
+
+function mostrarLiberadas(){
+    ocultar();
+    liberadas.classList.remove('hidden');
+
+    let lista = JSON.parse(localStorage.getItem('liberadas') || '[]');
+    listaLiberadas.innerHTML = "";
+
+    lista.forEach((a,i)=>{
+        listaLiberadas.innerHTML += `
+            <div class="question">
+                <b>${a.modelo} - ${a.data}</b><br>
+                Auditor: ${a.auditor}<br>
+                <button class="btn" onclick="ver(${i}, true)">Ver Completa</button>
+            </div>`;
+    });
+}
+
+function voltarCapa(){ ocultar(); capa.classList.remove('hidden'); }
+
+</script>
+
+</body>
+</html>
